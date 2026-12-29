@@ -31,6 +31,15 @@ export const WORKSHOP = [
 
 export const YEARS = ['2021', '2022', '2023', '2024', '2025', '2026', '2027'];
 
+// The map chapter, in the order visited. The cards themselves are in index.html (data-cap m0 to m4).
+export const EXHIBITIONS = [
+  { id: 'm0', date: 'Nov 2022', city: 'Kolhapur', state: 'Maharashtra', lat: 16.7050, lon: 74.2433, title: 'First Live Exhibition', note: 'WELTA debuted its first live exhibition in Kolhapur, Maharashtra.' },
+  { id: 'm1', date: 'Feb 2023', city: 'Kolhapur', state: 'Maharashtra', lat: 16.7050, lon: 74.2433, title: 'Live Exhibition', note: 'Returned to Kolhapur, Maharashtra for a live showcase.' },
+  { id: 'm2', date: 'Aug 2023', city: 'Rajkot', state: 'Gujarat', lat: 22.3039, lon: 70.8022, title: 'Rajkot Exhibition', note: 'Showcased WELTA in Rajkot, Gujarat.' },
+  { id: 'm3', date: 'Sep 2023', city: 'Ahmedabad', state: 'Gujarat', lat: 23.0225, lon: 72.5714, title: 'Ahmedabad Exhibition', note: 'Presented WELTA in Ahmedabad, Gujarat.' },
+  { id: 'm4', date: 'Dec 2026', city: 'Lucknow', state: 'Uttar Pradesh', lat: 26.8467, lon: 80.9462, title: 'DIC · NDTV Ujala Presentation & Exhibition', note: 'Presentation and exhibition in Lucknow via DIC / NDTV Ujala.' },
+];
+
 // Cloth colours for the fabric selection scene
 export const SWATCHES = ['#2B463A', '#C98A6B', '#E8DFCF', '#E3C77F', '#8E1B2C', '#33407E'];
 
@@ -40,6 +49,7 @@ export const CHAPTERS = [
   ['p1', 'The Creative Process'],
   ['w0', 'Inside the Workshop'],
   ['y0', 'The Business Journey'],
+  ['m0', 'Exhibitions Across India'],
   ['learn', 'Recognition & Learning'],
   ['purpose', 'Crafted with Purpose'],
   ['final', 'WELTA'],

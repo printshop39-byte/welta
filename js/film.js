@@ -1,7 +1,7 @@
 // The film timeline. One unit = one screen of scrolling. Moves are steep between scenes and still where people read.
 import { gsap } from '../assets/vendor/gsap/index.js';
-import { CERTIFICATES, YEARS } from './content.js';
-import { AT, YEAR_GAP, CERT_GAP, HANG, values } from './world.js';
+import { CERTIFICATES, EXHIBITIONS, YEARS } from './content.js';
+import { AT, YEAR_GAP, CERT_GAP, HANG, onMap, values } from './world.js';
 
 export const FOV = 34;
 const T2 = 2 * Math.tan(FOV * Math.PI / 360);
@@ -85,22 +85,37 @@ export function buildFilm(L, caps) {
   const [yx, , yz] = AT.years, yd = p ? D(7.6, 6, .94, .5) : D(12.5, 6.6, .9, .74);
   tl.set(v, { line: .01 }, S + 12.3); set(S + 12.6, 4.15, { line: 1 });
   go(S + 12.7, .75, { x: yx, y: 0, z: yz, d: yd, yaw: -.22, pitch: .03, oy: -.06 }, 'power2.inOut');
-    for (let i = 0; i < YEARS.length; i++) {
+  for (let i = 0; i < YEARS.length; i++) {
     const a = S + 13.35 + i * .56;
     if (i) go(a - .16, .34, { x: yx + i * YEAR_GAP, z: yz + (i % 2 ? -2.2 : 0), yaw: i % 2 ? .2 : -.2 }, 'power2.inOut');
     cap('y' + i, a + .04, a + .52); marks['y' + i] = a + .3;
   }
 
+  /* 4b. Exhibitions: the whole country, then city by city, then the whole journey */
+  const [mx, , mz] = AT.map, ms = S + 17.25, place = e => onMap(e.lat, e.lon), tour = 1.02;
+  const wide = p ? { x: mx, y: 0, d: D(L.aspect > .52 ? 13.9 : 12.4, 13.6, 1, .56), ox: 0, oy: L.aspect > .52 ? -.15 : -.14 } : { x: mx + .3, y: -.1, d: D(20, 12.4, .95, .88), ox: .15, oy: 0 };
+  tl.set(v, { map: .001 }, ms - .35); set(ms + .1, 1, { map: 1 }); set(ms, .6, { light: .45 }); tl.set(v, { line: 2 }, ms + .7);
+  go(ms - .05, .85, { ...wide, z: mz, yaw: -.3, pitch: -.3 });
+  cap('mt', ms + .6, ms + 1.5); marks.m0 = ms + 1.02;
+  EXHIBITIONS.forEach((e, i) => {
+    const a = ms + 1.45 + i * tour, [x, y] = place(e), same = i && EXHIBITIONS[i - 1].city === e.city, last = i === EXHIBITIONS.length - 1, start = marks.m0;
+    if (!same) go(a, .55, p ? { x: mx + (e.state === 'Gujarat' ? -3.4 : last ? -1.35 : x + .75), y: y + .1, d: D(last ? 8.2 : 6.7, 6.4, 1, .5), oy: -.17, yaw: i % 2 ? .1 : -.14, pitch: -.3 } : { x: mx + x + (last ? .1 : .5), y: y + .2, d: D(15.5, 8.6, .95, .9), ox: last ? .2 : .16, oy: 0, yaw: i % 2 ? .1 : -.2, pitch: -.34 });
+    else { set(a, .4, { again: 1 }, 'back.out(2)'); go(a, tour - .1, { yaw: .02 }, 'none'); }
+    if (i && !same) { const leg = new Set(EXHIBITIONS.slice(0, i + 1).map(o => o.city)).size - 1; set(a + .02, .55, { mapLine: leg }, 'power1.inOut'); }
+    cap(e.id, a + (same ? .02 : .28), a + tour + (last ? 1.05 : 0)); marks.m0 = start;
+    if (last) go(a + tour - .05, .7, { ...wide, yaw: .12, pitch: -.22 });
+  });
+
   /* 5. Records */
-  const [cx, , cz] = AT.certs, cs = S + 17.35, n = CERTIFICATES.length, more = p ? Math.max(0, n - 4) * .38 : 0;
+  const [cx, , cz] = AT.certs, cs = ms + 1.45 + EXHIBITIONS.length * tour + 1.15, n = CERTIFICATES.length, more = p ? Math.max(0, n - 4) * .38 : 0;
   tl.set(v, { certs: .001 }, cs - .25); set(cs - .2, 1, { certs: 1 }, 'power1.out');
   go(cs - .1, .75, { x: cx + (p ? -(n - 1) / 2 * CERT_GAP : 0), y: p ? -.2 : -.45, z: cz, yaw: 0, pitch: 0, d: p ? D(4.6, 6, .92, .6) : D(n * CERT_GAP + .8, 7.2, .92, .8), oy: p ? .06 : .05, ox: 0 });
-  tl.set(v, { line: 2 }, cs + .7);
+  tl.set(v, { map: 2 }, cs + .7); set(cs, .5, { light: .2 });
   if (p) for (let i = 1; i < n; i++) go(cs + .55 + i * .38, .3, { x: cx + (i - (n - 1) / 2) * CERT_GAP });
   cap('learn', cs + .4, cs + 2 + more); marks.learn = cs + 1;
 
   /* 6. Founder statement: the long pull back */
-  const [hx, , hz] = AT.home, hs = S + 19.3 + more;
+  const [hx, , hz] = AT.home, hs = cs + 1.95 + more;
   tl.set(v, { frame: 1 }, hs - .15); set(hs + .3, 1.1, { homeGrow: 1 }); set(hs, .6, { light: .5 });
   go(hs - .1, .7, { x: hx - 3.2, y: -.7, z: hz, d: p ? D(5.4, 6) : D(9, 5.2), oy: 0, pitch: 0 });
   tl.set(v, { certs: 2 }, hs + .6);

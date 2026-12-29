@@ -27,6 +27,7 @@ async function start() {
 
   const camera = new THREE.PerspectiveCamera(FOV, 1, .1, 160), track = $('#track');
   const caps = Object.fromEntries([...document.querySelectorAll('[data-cap]')].map(e => [e.dataset.cap, e]));
+  const mark = $('header .mark'); let markX = 0, markW = 0;
   let film, layout, W, H, scale = 1, cap = small ? 1.5 : 2;
 
   /* ---------- size ---------- */
@@ -36,6 +37,7 @@ async function start() {
     W = w; H = h; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, cap) * scale); renderer.setSize(W, H, false);
     camera.aspect = W / H; camera.updateProjectionMatrix();
     if (again) { if (film) { film.tl.kill(); gsap.set(Object.values(caps), { clearProps: 'all' }); } layout = layoutFor(W / H); film = buildFilm(layout, caps); root.style.setProperty('--screens', film.length); ScrollTrigger.refresh(); }
+    { const b = mark.getBoundingClientRect(); markX = b.left; markW = b.width; }
     measureTrack(); dirty = true;
   }
 
@@ -57,7 +59,7 @@ async function start() {
   const open = o => { if (o === root.classList.contains('menu-open')) return; root.classList.toggle('menu-open', o); nav.inert = !o; main.inert = o; menu.setAttribute('aria-expanded', o); word.textContent = o ? 'Close' : 'Chapters'; hold('menu', o); };
   const yOf = k => top + film.marks[k] / film.length * (span - innerHeight);
   const jump = k => { open(false); const y = k === 'founder' ? 0 : yOf(k); lenis ? lenis.scrollTo(y, { duration: 2.2 }) : scrollTo(0, y); };
-  nav.firstElementChild.append(...CHAPTERS.map(([k, name]) => { const li = document.createElement('li'), a = document.createElement('a'); a.href = '#c-' + ({ p1: 'process', w0: 'workshop', y0: 'journey' }[k] || k); a.textContent = name; a.dataset.go = k; li.append(a); return li; }));
+  nav.firstElementChild.append(...CHAPTERS.map(([k, name]) => { const li = document.createElement('li'), a = document.createElement('a'); a.href = '#c-' + ({ p1: 'process', w0: 'workshop', y0: 'journey', m0: 'map' }[k] || k); a.textContent = name; a.dataset.go = k; li.append(a); return li; }));
   document.addEventListener('click', e => { const a = e.target.closest('[data-go]'); if (a) { e.preventDefault(); jump(a.dataset.go); } else if (!e.target.closest('#chapters,#menu')) open(false); });
   menu.addEventListener('click', () => open(!root.classList.contains('menu-open')));
   addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('menu-open')) { open(false); menu.focus(); } });
@@ -77,7 +79,8 @@ async function start() {
     camera.setViewOffset(W, H, -c.ox * W, -c.oy * H, W, H);
     world.update(film.v, c, t, layout, sec, renderer.domElement.height / (2 * Math.tan(FOV * Math.PI / 360)));
     renderer.render(world.scene, camera);
-    root.classList.toggle('on-dark', film.dark(t));
+    let over = 0; if (world.set.map.visible) for (let i = 0; i < 4; i++) over += world.overMap(camera, (2 * markX + markW * (.05 + i * .6)) / W - 1, 1 - 76 / H); // how much of the wordmark lies on the map
+    root.classList.toggle('on-dark', film.dark(t) || over === 4); root.classList.toggle('half-dark', over > 0 && over < 4);
     let cur = CHAPTERS[0][0]; for (const [k] of CHAPTERS) if (t >= film.marks[k] - .6) cur = k;
     if (draw.cur !== cur) { draw.cur = cur; nav.querySelectorAll('a').forEach(a => a.dataset.go === cur ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')); }
   }

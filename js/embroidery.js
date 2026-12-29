@@ -32,6 +32,9 @@ function twist(ctx, n) { // the ply of a cotton thread
 }
 let weaveMap, twistMap;
 
+/** The muslin weave as a bump map for other surfaces; `n` repeats for each unit. */
+export function weaveBump(n) { weaveMap ??= canvasTexture(512, weave, 1); const t = weaveMap.clone(); t.repeat.set(n, n); t.needsUpdate = true; return t; }
+
 /* ---------- cloth ---------- */
 export function makeCloth(w, h, color, { seg = 90, density = 1.6 } = {}) {
   weaveMap ??= canvasTexture(512, weave, 1);
@@ -105,7 +108,7 @@ function thread() {
 function lightThread() { const g = new THREE.LatheGeometry([[.02, -.5], [.8, -.32], [1, 0], [.8, .32], [.02, .5]].map(p => new THREE.Vector2(...p)), 5); g.rotateZ(-Math.PI / 2); return g; }
 const GROW = 'attribute float aOrder; uniform float uGrow;';
 const GROWN = '#include <begin_vertex>\n transformed*=smoothstep(aOrder,aOrder+.012,uGrow*1.012);';
-export function makeStitches(P, colors, { z = 0, sheen = .5, light = false } = {}) {
+export function makeStitches(P, colors, { z = 0, sheen = .5, light = false, flat = false } = {}) {
   twistMap ??= canvasTexture(64, twist, 1);
   const n = P.st.length, geo = light ? lightThread() : thread().clone(), u = { uGrow: { value: 0 } };
   const mat = new THREE.MeshStandardMaterial({ roughness: sheen, metalness: 0, bumpMap: twistMap, bumpScale: 2.2 });
@@ -114,7 +117,7 @@ export function makeStitches(P, colors, { z = 0, sheen = .5, light = false } = {
   const mesh = new THREE.InstancedMesh(geo, mat, n), order = new Float32Array(n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color(), Z = new THREE.Vector3(0, 0, 1);
   const cs = colors.map(c => new THREE.Color(c));
   P.st.forEach((s, i) => {
-    q.setFromAxisAngle(Z, s.a); m.compose(new THREE.Vector3(s.x, s.y, waves(s.x, s.y) + s.r * .55 + z), q, new THREE.Vector3(s.l, s.r * 1.15, s.r)); mesh.setMatrixAt(i, m);
+    q.setFromAxisAngle(Z, s.a); m.compose(new THREE.Vector3(s.x, s.y, (flat ? 0 : waves(s.x, s.y)) + s.r * .55 + z), q, new THREE.Vector3(s.l, s.r * 1.15, s.r)); mesh.setMatrixAt(i, m);
     const v = 1 + (Math.sin(i * 91.7) * .5) * .07; mesh.setColorAt(i, col.copy(cs[s.c % cs.length]).multiplyScalar(v)); order[i] = i / n;
   });
   geo.setAttribute('aOrder', new THREE.InstancedBufferAttribute(order, 1));

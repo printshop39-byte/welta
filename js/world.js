@@ -1,18 +1,20 @@
-// The set: eight places in one 3D space. film.js moves the camera and the values in `v`; update() applies them.
+// The set: nine places in one 3D space. film.js moves the camera and the values in `v`; update() applies them.
 import * as THREE from '../assets/vendor/three.module.js';
-import { makeCloth, makeStitches, makeGuide, pattern, waves } from './embroidery.js';
-import { IMAGES, CERTIFICATES, WORKSHOP, YEARS, SWATCHES } from './content.js';
+import { makeCloth, makeStitches, makeGuide, pattern, waves, weaveBump } from './embroidery.js';
+import { IMAGES, CERTIFICATES, WORKSHOP, YEARS, EXHIBITIONS, SWATCHES } from './content.js';
 
 export const C = { ground: '#F1EADD', indigo: '#1E2B4D', flax: '#E6DDCC', gold: '#96713A', ivory: '#F7F3EB', cream: '#E8DDCB', char: '#302A24' };
-export const AT = { photo: [0, 0, 0], craft: [-.3, 1.15, -9], work: [0, 0, -36], real: [38, 0, -36], years: [106, 0, -36], certs: [196, 0, -36], home: [250, 0, -36] };
+export const AT = { photo: [0, 0, 0], craft: [-.3, 1.15, -9], work: [0, 0, -36], real: [38, 0, -36], years: [106, 0, -36], map: [196, 0, -36], certs: [246, 0, -36], home: [300, 0, -36] };
 export const YEAR_GAP = 9.5, CERT_GAP = 4.7;
+/** Latitude and longitude to a place on the map; the same projection that assets/india.json was drawn with. */
+export const onMap = (lat, lon) => [(lon - 82.5) * .388029, (lat - 22.4) * .42];
 export const HANG = [0, 13, 28, 43.5]; // centre of each pair of cloths on the line
 
 /** Values the timeline animates. */
 export const values = () => ({
   room: 0, photo: 1, cutFade: 1, logo0: 1, craftFold: 1, craftGrow: 0, door: 0,
   fan: 0, pick: 0, print: 0, sew: 0, hoop: 0, join: 0, seam: 0, lens: 0, lensX: 1, show: 0, back: 0,
-  real: 0, line: 0, certs: 0, frame: 0, homeGrow: 0, dim: 0, logo: 0, light: 0,
+  real: 0, map: 0, mapLine: 0, again: 0, line: 0, certs: 0, frame: 0, homeGrow: 0, dim: 0, logo: 0, light: 0,
 });
 
 /* ---------- letters and numbers as solid shapes ---------- */
@@ -82,7 +84,8 @@ export async function buildWorld(renderer, onProgress, small) {
   let done = 0; const tick = () => onProgress(++done / (jobs.length + 4)), tex = {};
   const loader = new THREE.TextureLoader();
   const load = src => new Promise(r => loader.load(src, t => { t.anisotropy = 8; tex[src] = t; tick(); r(); }, undefined, () => { console.warn('missing image', src); tick(); r(); }));
-  const [font] = await Promise.all([fetch('assets/glyphs.json').then(r => { if (!r.ok) throw Error('glyphs.json'); return r.json(); }), ...jobs.map(load), document.fonts?.load('40px "Instrument Serif"').catch(() => 0)]);
+  const json = f => fetch('assets/' + f).then(r => { if (!r.ok) throw Error(f); return r.json(); });
+  const [font, india] = await Promise.all([json('glyphs.json'), json('india.json'), ...jobs.map(load), document.fonts?.load('40px "Instrument Serif"').catch(() => 0)]);
   tick();
   const breathe = () => new Promise(r => setTimeout(r)); // lets the loading line move between heavy steps
 
@@ -177,6 +180,33 @@ export async function buildWorld(renderer, onProgress, small) {
     pts.unshift(new THREE.Vector3(-16, top + 1.6, -1)); pts.push(new THREE.Vector3(56, top + .5, -.8), new THREE.Vector3(62, top + .3, -1));
     const rope = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', .2), 260, .025, 6), gold); rope.frustumCulled = false; g.add(rope); }
 
+  /* 4b. the exhibitions: India as an indigo cloth with a gold edge, and one gold thread through the cities */
+  await breathe();
+  { const g = set.map = place('map'), top = .3, pairs = a => { const o = []; for (let i = 0; i < a.length; i += 2) o.push(new THREE.Vector2(a[i], a[i + 1])); return o; };
+    const back = makeCloth(50, 44, C.flax, { seg: small ? 70 : 110, density: 2 }); back.position.z = -.5; g.add(back);
+    const fabric = new THREE.MeshStandardMaterial({ color: '#1A2D62', roughness: .86, bumpMap: weaveBump(.7), bumpScale: 1.4 });
+    for (const a of [india.land, ...india.islands]) { const m = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(pairs(a)), { depth: top - .03, bevelEnabled: true, bevelThickness: .03, bevelSize: .02, bevelSegments: 1, steps: 1 }), [fabric, gold]); m.castShadow = m.receiveShadow = true; g.add(m); }
+    const edge = pairs(india.land).map(p => new THREE.Vector3(p.x, p.y, top)), rim = new THREE.CurvePath(); edge.forEach((p, i) => rim.add(new THREE.LineCurve3(p, edge[(i + 1) % edge.length])));
+    g.rim = new THREE.Mesh(new THREE.TubeGeometry(rim, small ? 900 : 1300, .03, 5), goldFlat); g.rimN = small ? 900 : 1300; g.rim.frustumCulled = false; g.add(g.rim);
+    const st = [], dash = (a, closed, l, gap, r) => { let left = 0; for (let i = 0; i + 3 < a.length + (closed ? 2 : 0); i += 2) { const x = a[i], y = a[i + 1], X = a[(i + 2) % a.length], Y = a[(i + 3) % a.length], n = Math.hypot(X - x, Y - y); let s = left; for (; s < n; s += l + gap) st.push({ x: x + (X - x) * s / n, y: y + (Y - y) * s / n, a: Math.atan2(Y - y, X - x), l, r, c: r > .02 ? 0 : 1 }); left = s - n; } };
+    india.seam.forEach(a => dash(a, true, .15, .11, .022)); india.grid.forEach(a => dash(a, false, .12, .2, .012));
+    g.st = makeStitches({ st }, ['#D6B884', '#7F86A6'], { z: top, sheen: .4, light: true, flat: true }); g.st.castShadow = false; g.add(g.st);
+    /* the route: up and over from city to city; `ends` is how much of the thread reaches each one */
+    const stops = EXHIBITIONS.filter((e, i) => !i || e.city !== EXHIBITIONS[i - 1].city), at = stops.map(e => onMap(e.lat, e.lon)), way = [];
+    at.forEach(([x, y], i) => { if (i) { const [X, Y] = at[i - 1], n = Math.hypot(x - X, y - Y); way.push(new THREE.Vector3((x + X) / 2, (y + Y) / 2, top + .3 + n * .24)); } way.push(new THREE.Vector3(x, y, top + .12)); });
+    const route = new THREE.CatmullRomCurve3(way, false, 'centripetal'), N = 260, len = route.getLengths((way.length - 1) * 40); g.ends = at.map((_, i) => len[i * 80] / len[len.length - 1]);
+    g.route = new THREE.Mesh(new THREE.TubeGeometry(route, N, .042, 8), future); g.routeN = N; g.route.frustumCulled = false; g.add(g.route);
+    const ringGeo = new THREE.TorusGeometry(.2, .02, 8, 40), pulseGeo = new THREE.RingGeometry(.9, 1, 48), cone = new THREE.ConeGeometry(.09, .34, 16).rotateX(-Math.PI / 2), ball = new THREE.SphereGeometry(.12, 20, 14);
+    const spots = { Kolhapur: [1, 0], Rajkot: [.1, -1], Ahmedabad: [.6, 1], Lucknow: [.45, 1] };
+    g.pins = stops.map((e, i) => { const p = new THREE.Group(), [x, y] = at[i], visits = EXHIBITIONS.filter(o => o.city === e.city), tip = new THREE.Mesh(cone, future), head = new THREE.Mesh(ball, future), ring = new THREE.Mesh(ringGeo, future);
+      tip.position.z = .2; head.position.z = .42; p.add(tip, head, ring); p.position.set(x, y, top + .02);
+      if (visits.length > 1) { p.second = new THREE.Mesh(new THREE.TorusGeometry(.33, .016, 8, 48), future); p.add(p.second); }
+      p.pulse = new THREE.Mesh(pulseGeo, new THREE.MeshBasicMaterial({ color: '#F0D9A8', transparent: true, depthWrite: false })); p.pulse.position.z = .015; p.add(p.pulse);
+      p.label = tag(e.city, [...new Set(visits.map(o => o.date.slice(-4)))].join(' · ')); const [dx, dy] = spots[e.city] || [1, 0]; p.label.position.z = top + .75; p.label.userData.at = [dx, dy]; g.add(p, p.label); return p; }); }
+  function tag(city, years) { const k = document.createElement('canvas'), x = k.getContext('2d'), big = '400 84px "Instrument Serif",serif', sm = '600 48px Manrope,sans-serif'; x.font = big; const a = x.measureText(city).width; x.font = sm; const b = x.measureText(years).width; k.width = Math.ceil(a + b + 116); k.height = 128;
+    x.fillStyle = '#17213D'; x.strokeStyle = '#D6B884'; x.lineWidth = 4; x.beginPath(); x.roundRect(3, 3, k.width - 6, 122, 61); x.fill(); x.stroke(); x.textBaseline = 'alphabetic'; x.fillStyle = '#F7F3EB'; x.font = big; x.fillText(city, 44, 91); x.fillStyle = '#EBCB98'; x.font = sm; x.fillText(years, 44 + a + 26, 85);
+    const t = new THREE.CanvasTexture(k); t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, fog: false })); s.renderOrder = 6; s.userData.r = k.width / k.height; return s; }
+
   /* 5. records: a card for each, with the supplied certificate image on it when there is one */
   { const g = set.certs = place('certs');
     g.cards = CERTIFICATES.map((c, i) => { const p = new THREE.Group(); const w = 3.9, h = 4.68, t = label(c, tex[c.image]?.image);
@@ -208,6 +238,13 @@ export async function buildWorld(renderer, onProgress, small) {
   /* ---------- apply the timeline values ---------- */
   const tmp = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
   let lastSew = -1;
+  /* is the wordmark in the header over the indigo of the map? */
+  const eye = new THREE.Vector3();
+  function overMap(camera, nx, ny) {
+    if (!set.map.visible) return false; eye.set(nx, ny, .5).unproject(camera).sub(camera.position); const k = (AT.map[2] + .3 - camera.position.z) / eye.z, x = camera.position.x + eye.x * k - AT.map[0], y = camera.position.y + eye.y * k, a = india.land; let inside = false;
+    for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2) if (a[i + 1] > y !== a[j + 1] > y && x < (a[j] - a[i]) * (y - a[i + 1]) / (a[j + 1] - a[i + 1]) + a[i]) inside = !inside;
+    return inside;
+  }
   /* the loose thread behind the needle: one tube, bent in place, so sewing allocates nothing */
   const fp = Array.from({ length: 5 }, () => new THREE.Vector3()), fc = new THREE.CatmullRomCurve3(fp), a0 = new THREE.Vector3(), a1 = new THREE.Vector3(), side = new THREE.Vector3(), over = new THREE.Vector3(), out = new THREE.Vector3(), ref = new THREE.Vector3(0, 0, 1);
   function flossAlong(x, y, e) {
@@ -229,8 +266,14 @@ export async function buildWorld(renderer, onProgress, small) {
     if (q.el && on !== q.on) { q.on = on; if (on) q.el.play().catch(() => { q.on = false; q.wait = performance.now() + 1500; }); else q.el.pause(); }
   }
   function update(v, cam, t, layout, time, px) {
-    const { photo, craft, work, real, years, certs, home } = set;
-    photo.visible = v.photo > .002; craft.visible = v.craftFold < 1 && v.door < 1; work.visible = v.fan > 0 && v.show < 2; years.visible = v.line > 0 && v.line < 2; certs.visible = v.certs > 0 && v.certs < 2; home.visible = v.frame > 0; real.visible = v.real > 0 && v.real < 2;
+    const { photo, craft, work, real, map, years, certs, home } = set;
+    photo.visible = v.photo > .002; craft.visible = v.craftFold < 1 && v.door < 1; work.visible = v.fan > 0 && v.show < 2; years.visible = v.line > 0 && v.line < 2; certs.visible = v.certs > 0 && v.certs < 2; home.visible = v.frame > 0; map.visible = v.map > 0 && v.map < 2;
+    if (map.visible) {
+      const m = Math.min(1, v.map), big = cam.d * (layout.portrait ? .0225 : layout.aspect > 1.95 ? .036 : .0265), leg = Math.min(map.ends.length - 1, v.mapLine), i = Math.min(map.ends.length - 2, Math.floor(leg)), reach = map.ends[i] + (map.ends[i + 1] - map.ends[i]) * (leg - i);
+      map.rim.geometry.setDrawRange(0, Math.floor(map.rimN * m) * 30); map.st.userData.u.uGrow.value = m; map.route.geometry.setDrawRange(0, Math.floor(map.routeN * reach) * 48); map.route.visible = leg > .002;
+      map.pins.forEach((p, k) => { const on = k ? sm(k - .12, k, leg) : sm(.75, 1, m); p.visible = p.label.visible = on > .01; p.scale.setScalar(on * (layout.portrait ? 1.15 : 1)); p.label.material.opacity = on; const [dx, dy] = p.label.userData.at, wide = big * p.label.userData.r; p.label.position.x = p.position.x + dx * (wide / 2 + .42); p.label.position.y = p.position.y + dy * (big / 2 + .42); p.label.scale.set(wide, big, 1);
+        if (p.second) p.second.scale.setScalar(Math.max(.001, v.again)); const w = (time * .42 + k * .27) % 1; p.pulse.scale.setScalar(.3 + w * .75); p.pulse.material.opacity = time ? (1 - w) * .7 : .35; });
+    } real.visible = v.real > 0 && v.real < 2;
     if (v.sew > .2 || v.line > 0) real.panels.forEach(ask);
     real.panels.forEach((q, i) => { const near = real.visible && Math.abs(cam.x - AT.real[0] - q.x) < cam.d * .36 * layout.aspect + 5; q.mesh.visible = near || !layout.portrait; if (!q.wait || performance.now() > q.wait) roll(q, near && time > 0 && !document.hidden);
       if (real.visible) { const u = q.mesh.material.uniforms; u.tm.value = time; u.drop.value = sm(i < 4 ? i * .1 : 0, i < 4 ? .6 + i * .1 : .3, Math.min(1, v.real)); } });
@@ -268,5 +311,5 @@ export async function buildWorld(renderer, onProgress, small) {
     dust.position.copy(tmp); dust.material.uniforms.tm.value = time; dust.material.uniforms.px.value = px;
   }
   tick();
-  return { scene, update, set };
+  return { scene, update, set, overMap };
 }
